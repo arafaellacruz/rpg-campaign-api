@@ -1,0 +1,193 @@
+### RPG Campaign API - sample requests
+### In IntelliJ IDEA Ultimate open this file and click the green arrow next to a request.
+### Run them from top to bottom: each request saves the ids it creates for the next ones.
+
+@baseUrl = http://localhost:8080
+
+### Health check
+GET {{baseUrl}}/health
+
+### Create a game master
+POST {{baseUrl}}/game-masters
+Content-Type: application/json
+
+{
+  "name": "Morgana",
+  "email": "morgana@example.com",
+  "yearsOfExperience": 7
+}
+
+> {% client.global.set("gmId", response.body.id); %}
+
+### Create a campaign (1..N: one game master has many campaigns)
+POST {{baseUrl}}/campaigns
+Content-Type: application/json
+
+{
+  "name": "Curse of the Crimson Throne",
+  "gameSystem": "D&D 5e",
+  "startDate": "2025-03-01",
+  "gameMasterId": {{gmId}}
+}
+
+> {% client.global.set("campaignId", response.body.id); %}
+
+### Create a session inside the campaign (1..N: one campaign has many sessions)
+POST {{baseUrl}}/campaigns/{{campaignId}}/sessions
+Content-Type: application/json
+
+{
+  "number": 1,
+  "date": "2025-03-08",
+  "storySummary": "The party meets at the tavern",
+  "durationMinutes": 180
+}
+
+> {% client.global.set("sessionId", response.body.id); %}
+
+### Create a Warrior (polymorphic JSON: the "type" field picks the subclass)
+POST {{baseUrl}}/characters
+Content-Type: application/json
+
+{
+  "type": "WARRIOR",
+  "name": "Thorin",
+  "level": 3,
+  "hitPoints": 40,
+  "playerName": "Ana",
+  "campaignId": {{campaignId}},
+  "strength": 10,
+  "equippedWeapon": "Battle Axe"
+}
+
+> {% client.global.set("warriorId", response.body.id); %}
+
+### Create a Mage
+POST {{baseUrl}}/characters
+Content-Type: application/json
+
+{
+  "type": "MAGE",
+  "name": "Elara",
+  "level": 5,
+  "hitPoints": 25,
+  "playerName": "Bruno",
+  "campaignId": {{campaignId}},
+  "manaPoints": 40,
+  "magicSchool": "Evocation"
+}
+
+> {% client.global.set("mageId", response.body.id); %}
+
+### Create a Rogue
+POST {{baseUrl}}/characters
+Content-Type: application/json
+
+{
+  "type": "ROGUE",
+  "name": "Shade",
+  "level": 4,
+  "hitPoints": 30,
+  "playerName": "Carla",
+  "campaignId": {{campaignId}},
+  "stealthPoints": 6
+}
+
+> {% client.global.set("rogueId", response.body.id); %}
+
+### Polymorphism: same endpoint, different damage formula for each class
+GET {{baseUrl}}/characters/{{warriorId}}/damage
+
+###
+GET {{baseUrl}}/characters/{{mageId}}/damage
+
+###
+GET {{baseUrl}}/characters/{{rogueId}}/damage
+
+### Create an item
+POST {{baseUrl}}/items
+Content-Type: application/json
+
+{
+  "name": "Flaming Sword",
+  "type": "WEAPON",
+  "rarity": "RARE",
+  "goldValue": 900
+}
+
+> {% client.global.set("itemId", response.body.id); %}
+
+### N..N characters <-> items: add the item to the warrior's inventory
+POST {{baseUrl}}/characters/{{warriorId}}/inventory
+Content-Type: application/json
+
+{
+  "itemId": {{itemId}},
+  "quantity": 1,
+  "equipped": true
+}
+
+### List the inventory
+GET {{baseUrl}}/characters/{{warriorId}}/inventory
+
+### Change the quantity
+PUT {{baseUrl}}/characters/{{warriorId}}/inventory/{{itemId}}
+Content-Type: application/json
+
+{
+  "quantity": 2,
+  "equipped": true
+}
+
+### N..N characters <-> sessions: register participation with the XP earned
+POST {{baseUrl}}/sessions/{{sessionId}}/participations
+Content-Type: application/json
+
+{
+  "characterId": {{mageId}},
+  "xpEarned": 150,
+  "attended": true
+}
+
+###
+POST {{baseUrl}}/sessions/{{sessionId}}/participations
+Content-Type: application/json
+
+{
+  "characterId": {{warriorId}},
+  "xpEarned": 100
+}
+
+### List who played the session
+GET {{baseUrl}}/sessions/{{sessionId}}/participations
+
+### Leaderboard and summary of the campaign
+GET {{baseUrl}}/campaigns/{{campaignId}}/leaderboard
+
+###
+GET {{baseUrl}}/campaigns/{{campaignId}}/summary
+
+### Other lists
+GET {{baseUrl}}/game-masters/{{gmId}}/campaigns
+
+###
+GET {{baseUrl}}/campaigns/{{campaignId}}/sessions
+
+###
+GET {{baseUrl}}/campaigns/{{campaignId}}/characters
+
+### Update (PUT replaces the whole resource)
+PUT {{baseUrl}}/game-masters/{{gmId}}
+Content-Type: application/json
+
+{
+  "name": "Morgana Le Fay",
+  "email": "morgana@example.com",
+  "yearsOfExperience": 8
+}
+
+### Delete rules: this one answers 409 because the game master still has campaigns (RESTRICT)
+DELETE {{baseUrl}}/game-masters/{{gmId}}
+
+### Deleting a campaign removes its sessions and characters too (CASCADE)
+DELETE {{baseUrl}}/campaigns/{{campaignId}}

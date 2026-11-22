@@ -1,0 +1,12 @@
+# Build output
+target/
+out/
+
+# Local H2 database files
+data/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store
