@@ -2,16 +2,16 @@ package br.edu.rpg.service;
 
 import br.edu.rpg.exception.NotFoundException;
 import br.edu.rpg.model.BaseEntity;
-import br.edu.rpg.repository.Repository;
+import br.edu.rpg.repository.CrudRepository;
 
 import java.util.List;
 
 public abstract class AbstractCrudService<T extends BaseEntity> implements CrudService<T, Long> {
 
-    private final Repository<T, Long> repository;
+    private final CrudRepository<T> repository;
     private final String entityLabel;
 
-    protected AbstractCrudService(Repository<T, Long> repository, String entityLabel) {
+    protected AbstractCrudService(CrudRepository<T> repository, String entityLabel) {
         this.repository = repository;
         this.entityLabel = entityLabel;
     }

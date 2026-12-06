@@ -10,9 +10,9 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
-public abstract class AbstractJdbcRepository<T extends BaseEntity> extends JdbcSupport implements Repository<T, Long> {
+public abstract class CrudRepository<T extends BaseEntity> extends JdbcSupport {
 
-    protected AbstractJdbcRepository(DatabaseManager database) {
+    protected CrudRepository(DatabaseManager database) {
         super(database);
     }
 
@@ -26,7 +26,7 @@ public abstract class AbstractJdbcRepository<T extends BaseEntity> extends JdbcS
 
     protected abstract T mapRow(ResultSet resultSet) throws SQLException;
 
-    @Override
+    /** Inserts when the entity has no id yet, updates otherwise. Returns the saved entity. */
     public T save(T entity) {
         if (entity.getId() == null) {
             long id = insertAndReturnKey(insertSql(), statement -> bindFields(statement, entity));
@@ -43,22 +43,18 @@ public abstract class AbstractJdbcRepository<T extends BaseEntity> extends JdbcS
         return entity;
     }
 
-    @Override
     public Optional<T> findById(Long id) {
         return queryOne("SELECT * FROM " + tableName() + " WHERE id = ?", statement -> statement.setLong(1, id), this::mapRow);
     }
 
-    @Override
     public List<T> findAll() {
         return queryList("SELECT * FROM " + tableName() + " ORDER BY id", statement -> { }, this::mapRow);
     }
 
-    @Override
     public boolean deleteById(Long id) {
         return execute("DELETE FROM " + tableName() + " WHERE id = ?", statement -> statement.setLong(1, id)) > 0;
     }
 
-    @Override
     public boolean existsById(Long id) {
         return queryOne("SELECT id FROM " + tableName() + " WHERE id = ?",
                 statement -> statement.setLong(1, id), resultSet -> resultSet.getLong("id")).isPresent();

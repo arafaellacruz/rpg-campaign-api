@@ -1,6 +1,41 @@
 package br.edu.rpg.repository;
 
+import br.edu.rpg.db.DatabaseManager;
 import br.edu.rpg.model.GameMaster;
 
-public interface GameMasterRepository extends Repository<GameMaster, Long> {
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+
+public class GameMasterRepository extends CrudRepository<GameMaster> {
+
+    public GameMasterRepository(DatabaseManager database) {
+        super(database);
+    }
+
+    @Override
+    protected String tableName() {
+        return "game_master";
+    }
+
+    @Override
+    protected List<String> columns() {
+        return List.of("name", "email", "years_of_experience");
+    }
+
+    @Override
+    protected int bindFields(PreparedStatement statement, GameMaster master) throws SQLException {
+        statement.setString(1, master.getName());
+        statement.setString(2, master.getEmail());
+        statement.setInt(3, master.getYearsOfExperience());
+        return 4;
+    }
+
+    @Override
+    protected GameMaster mapRow(ResultSet rs) throws SQLException {
+        GameMaster master = new GameMaster(rs.getString("name"), rs.getString("email"), rs.getInt("years_of_experience"));
+        master.setId(rs.getLong("id"));
+        return master;
+    }
 }
