@@ -26,12 +26,11 @@ public class CampaignRepository extends CrudRepository<Campaign> {
     }
 
     @Override
-    protected int bindFields(PreparedStatement statement, Campaign campaign) throws SQLException {
+    protected void bindFields(PreparedStatement statement, Campaign campaign) throws SQLException {
         statement.setString(1, campaign.getName());
         statement.setString(2, campaign.getGameSystem());
         statement.setObject(3, campaign.getStartDate());
         statement.setLong(4, campaign.getGameMasterId());
-        return 5;
     }
 
     @Override

@@ -25,12 +25,11 @@ public class ItemRepository extends CrudRepository<Item> {
     }
 
     @Override
-    protected int bindFields(PreparedStatement statement, Item item) throws SQLException {
+    protected void bindFields(PreparedStatement statement, Item item) throws SQLException {
         statement.setString(1, item.getName());
         statement.setString(2, item.getType());
         statement.setString(3, item.getRarity());
         statement.setInt(4, item.getGoldValue());
-        return 5;
     }
 
     @Override

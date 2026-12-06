@@ -25,11 +25,10 @@ public class GameMasterRepository extends CrudRepository<GameMaster> {
     }
 
     @Override
-    protected int bindFields(PreparedStatement statement, GameMaster master) throws SQLException {
+    protected void bindFields(PreparedStatement statement, GameMaster master) throws SQLException {
         statement.setString(1, master.getName());
         statement.setString(2, master.getEmail());
         statement.setInt(3, master.getYearsOfExperience());
-        return 4;
     }
 
     @Override

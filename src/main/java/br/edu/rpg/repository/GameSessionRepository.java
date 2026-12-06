@@ -26,13 +26,12 @@ public class GameSessionRepository extends CrudRepository<GameSession> {
     }
 
     @Override
-    protected int bindFields(PreparedStatement statement, GameSession session) throws SQLException {
+    protected void bindFields(PreparedStatement statement, GameSession session) throws SQLException {
         statement.setLong(1, session.getCampaignId());
         statement.setInt(2, session.getNumber());
         statement.setObject(3, session.getDate());
-        setNullableString(statement, 4, session.getStorySummary());
+        statement.setString(4, session.getStorySummary()); // may be null
         statement.setInt(5, session.getDurationMinutes());
-        return 6;
     }
 
     @Override

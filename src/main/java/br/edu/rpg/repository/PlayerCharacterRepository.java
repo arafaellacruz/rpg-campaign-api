@@ -30,7 +30,7 @@ public class PlayerCharacterRepository extends CrudRepository<PlayerCharacter> {
     }
 
     @Override
-    protected int bindFields(PreparedStatement statement, PlayerCharacter character) throws SQLException {
+    protected void bindFields(PreparedStatement statement, PlayerCharacter character) throws SQLException {
         statement.setString(1, character.getName());
         statement.setInt(2, character.getLevel());
         statement.setInt(3, character.getHitPoints());
@@ -38,29 +38,22 @@ public class PlayerCharacterRepository extends CrudRepository<PlayerCharacter> {
         statement.setLong(5, character.getCampaignId());
         statement.setString(6, character.getType().name());
 
-        // Columns of the other subclasses stay NULL.
-        Integer strength = null;
-        String weapon = null;
-        Integer mana = null;
-        String school = null;
-        Integer stealth = null;
+        // Single table for the three subclasses: first every subclass column is NULL,
+        // then each subclass fills only its own columns.
+        for (int index = 7; index <= 11; index++) {
+            statement.setObject(index, null);
+        }
         switch (character) {
             case Warrior warrior -> {
-                strength = warrior.getStrength();
-                weapon = warrior.getEquippedWeapon();
+                statement.setInt(7, warrior.getStrength());
+                statement.setString(8, warrior.getEquippedWeapon());
             }
             case Mage mage -> {
-                mana = mage.getManaPoints();
-                school = mage.getMagicSchool();
+                statement.setInt(9, mage.getManaPoints());
+                statement.setString(10, mage.getMagicSchool());
             }
-            case Rogue rogue -> stealth = rogue.getStealthPoints();
+            case Rogue rogue -> statement.setInt(11, rogue.getStealthPoints());
         }
-        setNullableInt(statement, 7, strength);
-        setNullableString(statement, 8, weapon);
-        setNullableInt(statement, 9, mana);
-        setNullableString(statement, 10, school);
-        setNullableInt(statement, 11, stealth);
-        return 12;
     }
 
     @Override
