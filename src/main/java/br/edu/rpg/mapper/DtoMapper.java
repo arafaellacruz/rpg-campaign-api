@@ -1,9 +1,7 @@
 package br.edu.rpg.mapper;
 
 import br.edu.rpg.dto.CampaignDto;
-import br.edu.rpg.dto.CampaignSummaryDto;
 import br.edu.rpg.dto.CharacterDto;
-import br.edu.rpg.dto.CharacterRankingDto;
 import br.edu.rpg.dto.DamageDto;
 import br.edu.rpg.dto.GameMasterDto;
 import br.edu.rpg.dto.GameSessionDto;
@@ -14,8 +12,6 @@ import br.edu.rpg.dto.ParticipationDto;
 import br.edu.rpg.dto.RogueDto;
 import br.edu.rpg.dto.WarriorDto;
 import br.edu.rpg.model.Campaign;
-import br.edu.rpg.model.CampaignSummary;
-import br.edu.rpg.model.CharacterRanking;
 import br.edu.rpg.model.GameMaster;
 import br.edu.rpg.model.GameSession;
 import br.edu.rpg.model.InventoryEntry;
@@ -111,14 +107,5 @@ public final class DtoMapper {
         int quantity = dto.quantity() == null ? 1 : dto.quantity();
         boolean equipped = dto.equipped() != null && dto.equipped();
         return new InventoryEntry(characterId, itemId, quantity, equipped);
-    }
-
-    public static CharacterRankingDto toDto(CharacterRanking r) {
-        return new CharacterRankingDto(r.characterId(), r.characterName(), r.totalXp(), r.sessionsAttended());
-    }
-
-    public static CampaignSummaryDto toDto(CampaignSummary s) {
-        return new CampaignSummaryDto(s.campaignId(), s.campaignName(), s.sessionCount(), s.totalPlayMinutes(),
-                s.characterCount(), s.totalXpAwarded());
     }
 }

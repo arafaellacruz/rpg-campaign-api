@@ -35,10 +35,10 @@ public class CampaignController extends CrudController<Campaign, CampaignDto> {
     }
 
     private void summary(RequestContext context) {
-        context.json(200, DtoMapper.toDto(reports.summarize(context.pathLong("id"))));
+        context.json(200, reports.summarize(context.pathLong("id")));
     }
 
     private void leaderboard(RequestContext context) {
-        context.json(200, reports.leaderboard(context.pathLong("id")).stream().map(DtoMapper::toDto).toList());
+        context.json(200, reports.leaderboard(context.pathLong("id")));
     }
 }
