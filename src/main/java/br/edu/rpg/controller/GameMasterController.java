@@ -6,13 +6,13 @@ import br.edu.rpg.http.Router;
 import br.edu.rpg.mapper.DtoMapper;
 import br.edu.rpg.model.GameMaster;
 import br.edu.rpg.service.CampaignService;
-import br.edu.rpg.service.GameMasterService;
+import br.edu.rpg.service.CrudService;
 
 public class GameMasterController extends CrudController<GameMaster, GameMasterDto> {
 
     private final CampaignService campaigns;
 
-    public GameMasterController(GameMasterService service, CampaignService campaigns) {
+    public GameMasterController(CrudService<GameMaster> service, CampaignService campaigns) {
         super(service, "/game-masters", GameMasterDto.class);
         this.campaigns = campaigns;
     }

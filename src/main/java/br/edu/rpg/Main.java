@@ -10,6 +10,8 @@ import br.edu.rpg.controller.ParticipationController;
 import br.edu.rpg.controller.PlayerCharacterController;
 import br.edu.rpg.db.DatabaseManager;
 import br.edu.rpg.http.Router;
+import br.edu.rpg.model.GameMaster;
+import br.edu.rpg.model.Item;
 import br.edu.rpg.repository.CampaignRepository;
 import br.edu.rpg.repository.GameMasterRepository;
 import br.edu.rpg.repository.GameSessionRepository;
@@ -18,21 +20,12 @@ import br.edu.rpg.repository.ItemRepository;
 import br.edu.rpg.repository.PlayerCharacterRepository;
 import br.edu.rpg.repository.SessionParticipationRepository;
 import br.edu.rpg.service.CampaignReportService;
-import br.edu.rpg.service.CampaignReportServiceImpl;
 import br.edu.rpg.service.CampaignService;
-import br.edu.rpg.service.CampaignServiceImpl;
-import br.edu.rpg.service.GameMasterService;
-import br.edu.rpg.service.GameMasterServiceImpl;
+import br.edu.rpg.service.CrudService;
 import br.edu.rpg.service.GameSessionService;
-import br.edu.rpg.service.GameSessionServiceImpl;
 import br.edu.rpg.service.InventoryService;
-import br.edu.rpg.service.InventoryServiceImpl;
-import br.edu.rpg.service.ItemService;
-import br.edu.rpg.service.ItemServiceImpl;
 import br.edu.rpg.service.PlayerCharacterService;
-import br.edu.rpg.service.PlayerCharacterServiceImpl;
 import br.edu.rpg.service.SessionParticipationService;
-import br.edu.rpg.service.SessionParticipationServiceImpl;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
@@ -56,24 +49,22 @@ public final class Main {
         DatabaseManager database = new DatabaseManager(jdbcUrl, "sa", "");
         database.initializeSchema();
 
-        GameMasterRepository gameMasters = new GameMasterRepository(database);
-        CampaignRepository campaigns = new CampaignRepository(database);
-        GameSessionRepository sessions = new GameSessionRepository(database);
-        PlayerCharacterRepository characters = new PlayerCharacterRepository(database);
-        ItemRepository items = new ItemRepository(database);
-        SessionParticipationRepository participations = new SessionParticipationRepository(database);
-        InventoryRepository inventory = new InventoryRepository(database);
+        var gameMasters = new GameMasterRepository(database);
+        var campaigns = new CampaignRepository(database);
+        var sessions = new GameSessionRepository(database);
+        var characters = new PlayerCharacterRepository(database);
+        var items = new ItemRepository(database);
+        var participations = new SessionParticipationRepository(database);
+        var inventory = new InventoryRepository(database);
 
-        GameMasterService gameMasterService = new GameMasterServiceImpl(gameMasters);
-        CampaignService campaignService = new CampaignServiceImpl(campaigns, gameMasters);
-        GameSessionService sessionService = new GameSessionServiceImpl(sessions, campaigns, participations);
-        PlayerCharacterService characterService = new PlayerCharacterServiceImpl(characters, campaigns, participations);
-        ItemService itemService = new ItemServiceImpl(items);
-        SessionParticipationService participationService =
-                new SessionParticipationServiceImpl(participations, sessions, characters);
-        InventoryService inventoryService = new InventoryServiceImpl(inventory, characters, items);
-        CampaignReportService reportService =
-                new CampaignReportServiceImpl(campaigns, sessions, characters, participations);
+        var gameMasterService = new CrudService<GameMaster>(gameMasters, "Game master");
+        var itemService = new CrudService<Item>(items, "Item");
+        var campaignService = new CampaignService(campaigns, gameMasters);
+        var sessionService = new GameSessionService(sessions, campaigns, participations);
+        var characterService = new PlayerCharacterService(characters, campaigns, participations);
+        var participationService = new SessionParticipationService(participations, sessions, characters);
+        var inventoryService = new InventoryService(inventory, characters, items);
+        var reportService = new CampaignReportService(campaigns, sessions, characters, participations);
 
         List<Controller> controllers = List.of(
                 new GameMasterController(gameMasterService, campaignService),

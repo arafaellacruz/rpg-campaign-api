@@ -3,11 +3,11 @@ package br.edu.rpg.controller;
 import br.edu.rpg.dto.ItemDto;
 import br.edu.rpg.mapper.DtoMapper;
 import br.edu.rpg.model.Item;
-import br.edu.rpg.service.ItemService;
+import br.edu.rpg.service.CrudService;
 
 public class ItemController extends CrudController<Item, ItemDto> {
 
-    public ItemController(ItemService service) {
+    public ItemController(CrudService<Item> service) {
         super(service, "/items", ItemDto.class);
     }
 

@@ -7,11 +7,11 @@ import br.edu.rpg.service.CrudService;
 
 public abstract class CrudController<T extends BaseEntity, D> implements Controller {
 
-    private final CrudService<T, Long> service;
+    private final CrudService<T> service;
     private final String basePath;
     private final Class<D> dtoType;
 
-    protected CrudController(CrudService<T, Long> service, String basePath, Class<D> dtoType) {
+    protected CrudController(CrudService<T> service, String basePath, Class<D> dtoType) {
         this.service = service;
         this.basePath = basePath;
         this.dtoType = dtoType;
