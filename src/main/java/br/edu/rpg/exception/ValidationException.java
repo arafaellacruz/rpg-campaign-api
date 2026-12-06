@@ -1,6 +1,6 @@
 package br.edu.rpg.exception;
 
-public class ValidationException extends ApplicationException {
+public class ValidationException extends RuntimeException {
 
     public ValidationException(String message) {
         super(message);

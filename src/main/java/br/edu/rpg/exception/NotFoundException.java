@@ -1,6 +1,6 @@
 package br.edu.rpg.exception;
 
-public class NotFoundException extends ApplicationException {
+public class NotFoundException extends RuntimeException {
 
     public NotFoundException(String message) {
         super(message);
