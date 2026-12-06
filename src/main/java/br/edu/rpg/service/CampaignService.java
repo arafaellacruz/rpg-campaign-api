@@ -1,10 +1,29 @@
 package br.edu.rpg.service;
 
 import br.edu.rpg.model.Campaign;
+import br.edu.rpg.repository.CampaignRepository;
+import br.edu.rpg.repository.GameMasterRepository;
 
 import java.util.List;
 
-public interface CampaignService extends CrudService<Campaign, Long> {
+public class CampaignService extends CrudService<Campaign> {
 
-    List<Campaign> findByGameMaster(Long gameMasterId);
+    private final CampaignRepository campaigns;
+    private final GameMasterRepository gameMasters;
+
+    public CampaignService(CampaignRepository campaigns, GameMasterRepository gameMasters) {
+        super(campaigns, "Campaign");
+        this.campaigns = campaigns;
+        this.gameMasters = gameMasters;
+    }
+
+    @Override
+    protected void validateReferences(Campaign campaign) {
+        ReferenceChecks.ensureReferenced(gameMasters, campaign.getGameMasterId(), "gameMasterId");
+    }
+
+    public List<Campaign> findByGameMaster(Long gameMasterId) {
+        ReferenceChecks.ensureExists(gameMasters, gameMasterId, "Game master");
+        return campaigns.findByGameMasterId(gameMasterId);
+    }
 }

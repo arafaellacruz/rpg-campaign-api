@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPG Campaign API — Fluxo animado das requisições</title>
+<style>
+  :root {
+    --bg: #0f1220; --panel: #161a2e; --panel2: #1c2138; --line: #2a3150;
+    --ink: #e7e9f3; --muted: #8b92b3; --dim: #4b5275;
+    --req: #8fa8ff; --resp: #5fe0a5; --err: #ff6b7f; --hot: #ffcf6b; --casc: #ff8a4c;
+    --get: #5fe0a5; --post: #8fa8ff; --put: #ffcf6b; --delete: #ff6b7f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 60% -10%, #1d2350 0%, var(--bg) 60%);
+    color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  code, .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+
+  .app { display: grid; grid-template-columns: 280px 1fr 360px; grid-template-rows: 58px 1fr 250px; height: 100vh; min-width: 1200px; }
+
+  /* Cabeçalho */
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--line); background: rgba(15,18,32,.7); }
+  header h1 { white-space: nowrap; font-size: 16px; margin: 0; font-weight: 700; letter-spacing: .01em; }
+  header h1 span { color: var(--muted); font-weight: 500; }
+  .controls { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  button { white-space: nowrap; font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--req); }
+  button.primary { background: #3b4bb0; border-color: #5568e0; }
+  .controls label { white-space: nowrap; color: var(--muted); display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  input[type=range] { width: 90px; accent-color: var(--req); }
+  .legend { display: flex; gap: 12px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+  /* Lista de endpoints */
+  aside.list { grid-column: 1; grid-row: 2 / 4; border-right: 1px solid var(--line); overflow-y: auto; padding: 10px 10px 30px; }
+  .group { margin: 12px 4px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .ep { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; padding: 5px 8px; border-radius: 7px; font-size: 12.5px; }
+  .ep:hover { background: var(--panel); border-color: var(--line); }
+  .ep.sel { background: var(--panel2); border-color: #5568e0; }
+  .ep .path { font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
+  .ep .note { color: var(--muted); font-size: 11.5px; display: block; }
+  .m { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 700; min-width: 44px; flex: none; }
+  .m.GET { color: var(--get); } .m.POST { color: var(--post); } .m.PUT { color: var(--put); } .m.DELETE { color: var(--delete); } .m.PATCH { color: #c79bff; }
+  .ep.err .path { color: #ffb3bd; }
+
+  /* Palco do fluxo */
+  .stage { grid-column: 2; grid-row: 2; position: relative; padding: 14px 18px 10px; overflow: hidden; }
+  .stage-title { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; min-height: 30px; }
+  .stage-title .big { font-family: ui-monospace, Menlo, monospace; font-size: 16px; }
+  .stage-title .desc { color: var(--muted); }
+  .status { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 15px; padding: 4px 12px; border-radius: 999px; opacity: 0; transform: scale(.7); transition: all .35s cubic-bezier(.3,1.6,.5,1); }
+  .status.show { opacity: 1; transform: scale(1); }
+  .status.ok { background: rgba(95,224,165,.15); color: var(--resp); border: 1px solid rgba(95,224,165,.5); }
+  .status.bad { background: rgba(255,107,127,.15); color: var(--err); border: 1px solid rgba(255,107,127,.5); }
+
+  .lanes { position: relative; display: grid; grid-template-columns: .8fr 1fr 1.35fr 1.45fr 1.45fr 1.15fr; gap: 14px; height: calc(100% - 40px); }
+  .lane { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .lane h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+  .lane h3 small { display: block; text-transform: none; letter-spacing: 0; color: var(--dim); font-weight: 400; font-size: 11px; }
+  .lane.center { justify-content: center; }
+  .node {
+    position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 5px 8px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: background .3s, border-color .3s, box-shadow .3s, color .3s, opacity .3s; color: #c3c8e0;
+  }
+  .node.kind-table { font-family: ui-monospace, Menlo, monospace; }
+  .node.big { padding: 14px 10px; text-align: center; font-size: 13px; font-weight: 600; }
+  .lanes.running .node { opacity: .45; }
+  .lanes.running .node.used { opacity: 1; }
+  .node.visited { border-color: #3b4472; color: var(--ink); background: var(--panel2); opacity: 1 !important; }
+  .node.on   { border-color: var(--req);  box-shadow: 0 0 0 2px rgba(143,168,255,.35), 0 0 22px rgba(143,168,255,.45); color: #fff; opacity: 1 !important; }
+  .node.on-b { border-color: var(--resp); box-shadow: 0 0 0 2px rgba(95,224,165,.35), 0 0 22px rgba(95,224,165,.45); color: #fff; opacity: 1 !important; }
+  .node.on-e { border-color: var(--err);  box-shadow: 0 0 0 2px rgba(255,107,127,.4), 0 0 22px rgba(255,107,127,.5); color: #fff; opacity: 1 !important; }
+  .node.casc { border-color: var(--casc); background: rgba(255,138,76,.18); color: #fff; opacity: 1 !important; animation: shake .45s; }
+  @keyframes shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-3px) } 75% { transform: translateX(3px) } }
+  .node .tag { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 9.5px; padding: 1px 6px; border-radius: 999px; background: var(--hot); color: #2a2000; font-weight: 700; animation: pop .4s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: translateY(-50%) scale(0) } to { transform: translateY(-50%) scale(1) } }
+
+  svg.flow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .trail { fill: none; stroke-width: 2; stroke-linecap: round; opacity: .55; }
+  .trail.req { stroke: var(--req); stroke-dasharray: 5 5; animation: dash 1s linear infinite; }
+  .trail.resp { stroke: var(--resp); }
+  .trail.err { stroke: var(--err); stroke-dasharray: 3 4; }
+  @keyframes dash { to { stroke-dashoffset: -20; } }
+  .packet circle.core { filter: drop-shadow(0 0 6px currentColor); }
+  .packet text { font: 600 10.5px ui-monospace, Menlo, monospace; fill: #fff; paint-order: stroke; stroke: rgba(10,12,24,.9); stroke-width: 4px; }
+
+  /* Painel do banco (ER) */
+  aside.er { grid-column: 3; grid-row: 2; border-left: 1px solid var(--line); padding: 14px 14px 6px; overflow: hidden; display: flex; flex-direction: column; }
+  aside.er h2, .narr h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+  #er { width: 100%; flex: 1; min-height: 0; }
+  #er .tbl rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; transition: all .3s; }
+  #er .tbl text { fill: #c3c8e0; font: 11px ui-monospace, Menlo, monospace; transition: fill .3s; }
+  #er .tbl .sub { fill: var(--dim); font-size: 9px; }
+  #er .tbl.hit rect { fill: rgba(143,168,255,.16); stroke: var(--req); stroke-width: 2; }
+  #er .tbl.hit text { fill: #fff; }
+  #er .tbl.casc rect { fill: rgba(255,138,76,.25); stroke: var(--casc); stroke-width: 2; }
+  #er .tbl.casc text { fill: #fff; }
+  #er .rel line, #er .rel path { stroke: #3b4472; stroke-width: 1.5; fill: none; transition: stroke .3s; }
+  #er .rel text { fill: var(--muted); font: 9.5px system-ui, sans-serif; }
+  #er .rel.hot line, #er .rel.hot path { stroke: var(--casc); stroke-width: 2.5; stroke-dasharray: 4 3; animation: dash 0.8s linear infinite; }
+  #er .rel.lit line, #er .rel.lit path { stroke: var(--req); stroke-width: 2; }
+  .er-legend { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+  .er-legend b { color: var(--ink); font-weight: 600; }
+
+  /* Narração */
+  .narr { grid-column: 2 / 4; grid-row: 3; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px; padding: 12px 18px; min-height: 0; background: rgba(15,18,32,.6); }
+  .narr > div { min-height: 0; display: flex; flex-direction: column; }
+  ol#steps { margin: 0; padding: 0 0 0 26px; overflow-y: auto; flex: 1; font-size: 12.5px; scroll-behavior: smooth; }
+  ol#steps li { color: var(--dim); padding: 2px 0; transition: color .25s; }
+  ol#steps li.done { color: #aeb4d4; }
+  ol#steps li.cur { color: #fff; font-weight: 600; }
+  ol#steps li.cur.b { color: var(--resp); } ol#steps li.cur.e { color: var(--err); }
+  ol#steps li .chip { display: inline-block; font-size: 10px; font-weight: 700; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: var(--hot); color: #2a2000; vertical-align: 1px; }
+  pre.box { margin: 0; flex: 1; overflow: auto; background: #0b0e1a; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #cfd3ea; white-space: pre-wrap; word-break: break-word; }
+  pre.box .hl { color: var(--hot); }
+  #resBox { transition: opacity .3s; }
+  #resBox.wait { opacity: .35; }
+  .kbd { font-size: 11.5px; color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>RPG Campaign API <span>· fluxo das requisições</span></h1>
+    <div class="legend">
+      <span><i style="background:var(--req)"></i>ida (request)</span>
+      <span><i style="background:var(--resp)"></i>volta (response)</span>
+      <span><i style="background:var(--err)"></i>erro / exceção</span>
+      <span><i style="background:var(--casc)"></i>cascata no banco</span>
+      <span><i style="background:var(--hot)"></i>conceito de POO</span>
+    </div>
+    <div class="controls">
+      <button id="btnPlay" class="primary">⏸ Pausar</button>
+      <button id="btnStep" title="Avançar um passo (→)">Passo ⏭</button>
+      <button id="btnRestart" title="Recomeçar (R)">↺</button>
+      <label>velocidade <input id="speed" type="range" min="0.4" max="2.5" step="0.1" value="1"></label>
+      <label><input id="tour" type="checkbox"> tour automático</label>
+    </div>
+  </header>
+
+  <aside class="list" id="list"></aside>
+
+  <section class="stage">
+    <div class="stage-title">
+      <span class="m big" id="tMethod"></span><span class="big" id="tPath"></span>
+      <span class="desc" id="tDesc"></span>
+      <span class="status" id="tStatus"></span>
+    </div>
+    <div class="lanes" id="lanes">
+      <div class="lane center" data-col="0"><h3>Cliente<small>curl / app</small></h3></div>
+      <div class="lane" data-col="1"><h3>http<small>roteamento e erros</small></h3></div>
+      <div class="lane" data-col="2"><h3>controller<small>JSON ↔ DTO, status HTTP</small></h3></div>
+      <div class="lane" data-col="3"><h3>service<small>regras de negócio</small></h3></div>
+      <div class="lane" data-col="4"><h3>repository<small>SQL / JDBC</small></h3></div>
+      <div class="lane" data-col="5"><h3>banco H2<small>tabelas</small></h3></div>
+      <svg class="flow" id="flow"><g id="trails"></g>
+        <g class="packet" id="packet" style="display:none">
+          <circle r="11" opacity=".25"></circle><circle class="core" r="6"></circle>
+          <text x="10" y="-10" id="packetLabel"></text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <aside class="er">
+    <h2>Relações no banco (tabelas)</h2>
+    <svg id="er" viewBox="-34 0 374 330" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="er-legend">
+      <b>1..N</b> mestre→campanhas, campanha→sessões e personagens ·
+      <b>N..N</b> personagem↔sessão (<code>session_participation</code>) e personagem↔item (<code>inventory_entry</code>) ·
+      <b>CASCADE</b> apaga junto · <b>RESTRICT</b> recusa com 409
+    </div>
+  </aside>
+
+  <section class="narr">
+    <div><h2>Passo a passo <span class="kbd">· espaço = pausar · → = próximo passo</span></h2><ol id="steps"></ol></div>
+    <div><h2>Request</h2><pre class="box" id="reqBox"></pre></div>
+    <div><h2>Response</h2><pre class="box wait" id="resBox"></pre></div>
+  </section>
+</div>
+
+<script>
+/* ============ Componentes do sistema (nomes reais das classes) ============ */
+const K = ['gm', 'camp', 'sess', 'char', 'item', 'part', 'inv'];
+const C = { gm: 'GameMasterController', camp: 'CampaignController', sess: 'GameSessionController', char: 'PlayerCharacterController', item: 'ItemController', part: 'ParticipationController', inv: 'InventoryController' };
+const S = { gm: 'CrudService<GameMaster>', camp: 'CampaignService', sess: 'GameSessionService', char: 'PlayerCharacterService', item: 'CrudService<Item>', part: 'SessionParticipationService', inv: 'InventoryService', rep: 'CampaignReportService' };
+const R = { gm: 'GameMasterRepository', camp: 'CampaignRepository', sess: 'GameSessionRepository', char: 'PlayerCharacterRepository', item: 'ItemRepository', part: 'SessionParticipationRepository', inv: 'InventoryRepository' };
+const T = { gm: 'game_master', camp: 'campaign', sess: 'game_session', char: 'game_character', item: 'item', part: 'session_participation', inv: 'inventory_entry' };
+const E = { gm: 'GameMaster', camp: 'Campaign', sess: 'GameSession', char: 'PlayerCharacter', item: 'Item' };
+
+const B = {
+  gm: '{"name":"Morgana","email":"morgana@example.com","yearsOfExperience":7}',
+  camp: '{"name":"Crimson Throne","gameSystem":"D&D 5e","startDate":"2025-03-01","gameMasterId":1}',
+  sess: '{"campaignId":1,"number":1,"date":"2025-03-08","storySummary":"O grupo se conhece na taverna","durationMinutes":180}',
+  char: '{"type":"MAGE","name":"Elara","level":5,"hitPoints":25,"playerName":"Bruno","campaignId":1,"manaPoints":40,"magicSchool":"Evocation"}',
+  item: '{"name":"Espada Longa","type":"Weapon","rarity":"Rare","goldValue":150}'
+};
+const withId = (body, id = 1) => '{"id":' + id + ',' + body.slice(1);
+
+/* ============ Montagem das colunas ============ */
+const lanes = document.getElementById('lanes');
+const col = n => lanes.querySelector(`.lane[data-col="${n}"]`);
+function addNode(colIdx, id, label, cls = '') {
+  const d = document.createElement('div');
+  d.className = 'node ' + cls; d.dataset.id = id; d.textContent = label; d.title = label;
+  col(colIdx).appendChild(d);
+}
+addNode(0, 'client', 'Cliente', 'big');
+addNode(1, 'router', 'Router', 'big');
+addNode(1, 'ctx', 'RequestContext');
+const spacer = document.createElement('div'); spacer.style.flex = '1'; col(1).appendChild(spacer);
+addNode(1, 'errh', 'ErrorHandler');
+K.forEach(k => addNode(2, 'c.' + k, C[k]));
+addNode(2, 'mapper', 'DtoMapper + entidade');
+K.forEach(k => addNode(3, 's.' + k, S[k]));
+addNode(3, 's.rep', S.rep);
+K.forEach(k => addNode(4, 'r.' + k, R[k]));
+K.forEach(k => addNode(5, 't.' + k, T[k], 'kind-table'));
+const nodeEl = id => lanes.querySelector(`.node[data-id="${id}"]`);
+const colOf = id => id === 'client' ? 0 : ['router', 'ctx', 'errh'].includes(id) ? 1 : (id === 'mapper' || id.startsWith('c.')) ? 2 : id.startsWith('s.') ? 3 : id.startsWith('r.') ? 4 : 5;
+
+/* ============ Diagrama ER (tabelas e relações) ============ */
+const ER = {
+  gm:   { x: 110, y: 8,   label: 'game_master' },
+  camp: { x: 110, y: 78,  label: 'campaign' },
+  item: { x: 246, y: 148, label: 'item' },
+  sess: { x: 4,   y: 158, label: 'game_session' },
+  char: { x: 118, y: 158, label: 'game_character', sub: 'WARRIOR|MAGE|ROGUE' },
+  part: { x: 4,   y: 260, label: 'session_participation', sub: 'PK(session_id,character_id)' },
+  inv:  { x: 176, y: 260, label: 'inventory_entry', sub: 'PK(character_id,item_id)' }
+};
+const W = { gm: 110, camp: 110, item: 90, sess: 104, char: 120, part: 160, inv: 156 };
+const H = 36;
+const RELS = [
+  { id: 'gm-camp',   a: 'gm',   b: 'camp', label: '1..N · RESTRICT' },
+  { id: 'camp-sess', a: 'camp', b: 'sess', label: '1..N · CASCADE' },
+  { id: 'camp-char', a: 'camp', b: 'char', label: '1..N · CASCADE' },
+  { id: 'sess-part', a: 'sess', b: 'part', label: 'CASCADE' },
+  { id: 'char-part', a: 'char', b: 'part', label: 'CASCADE' },
+  { id: 'char-inv',  a: 'char', b: 'inv',  label: 'CASCADE' },
+  { id: 'item-inv',  a: 'item', b: 'inv',  label: 'RESTRICT' }
+];
+(function drawER() {
+  const svg = document.getElementById('er'); const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const cx = k => ER[k].x + W[k] / 2;
+  RELS.forEach(r => {
+    const g = mk('g', { class: 'rel', id: 'rel-' + r.id }, svg);
+    const x1 = cx(r.a), y1 = ER[r.a].y + H, x2 = cx(r.b), y2 = ER[r.b].y;
+    const my = (y1 + y2) / 2;
+    mk('path', { d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}` }, g);
+    mk('circle', { cx: x2, cy: y2 - 1, r: 2.5, fill: '#3b4472' }, g);
+    const t = mk('text', { x: x2 + (x2 < x1 ? -4 : 4), y: y2 - 8, 'text-anchor': x2 < x1 ? 'end' : 'start' }, g); t.textContent = r.label;
+  });
+  Object.entries(ER).forEach(([k, v]) => {
+    const g = mk('g', { class: 'tbl', id: 'er-' + k }, svg);
+    mk('rect', { x: v.x, y: v.y, width: W[k], height: H, rx: 7 }, g);
+    const t = mk('text', { x: v.x + 8, y: v.y + (v.sub ? 15 : 22) }, g); t.textContent = v.label;
+    if (v.sub) { const s = mk('text', { x: v.x + 8, y: v.y + 28, class: 'sub' }, g); s.textContent = v.sub; }
+  });
+})();
+const erHit = k => document.getElementById('er-' + k)?.classList.add('hit');
+function relLit(a, b) { RELS.forEach(r => { if ((r.a === a && r.b === b) || (r.a === b && r.b === a)) document.getElementById('rel-' + r.id).classList.add('lit'); }); }
+
+/* ============ Construtores de passos ============ */
+// passo: [nó, texto, 'b'(volta) | 'e'(erro) | '', tag de POO, extra {cascade:[], also:[], rel:[a,b]}]
+const H_CRUD = 'Herança';
+function head(m, p, k, handler, inherited) {
+  return [
+    ['client', `Cliente envia ${m} ${p}`],
+    ['router', `Router compara "${m} ${p}" com as rotas registradas e extrai os parâmetros {…} da URL`],
+    ['c.' + k, `${C[k]}.${handler}() é chamado` + (inherited ? ' (rota herdada de CrudController)' : ''), '', inherited ? H_CRUD : '']
+  ];
+}
+const toJson = (k, status, label) => [
+  ['c.' + k, 'DtoMapper.toDto() converte a entidade num DTO (record) e o Jackson escreve o JSON', 'b'],
+  ['client', `${status} ${label}`, 'b']
+];
+// relatórios: o record do model já tem o formato da resposta, então não passa pelo DtoMapper
+const recordJson = (k, rec, label) => [
+  ['c.' + k, `o record ${rec} vai direto para o JSON (Jackson), sem DTO`, 'b'],
+  ['client', `200 OK ${label}`, 'b']
+];
+const fail = (status, exc) => [
+  ['errh', `ErrorHandler: switch na exceção → ${exc} vira ${status}`, 'e', 'Polimorfismo'],
+  ['client', `${status} + JSON {"status","error","message"}`, 'e']
+];
+const bodyStep = (txt) => ['mapper', txt || 'context.body(): Jackson lê o JSON num DTO. DtoMapper.toModel() faz new Entidade(...), e os setters validam cada campo', '', 'Encapsulamento'];
+
+function crud(k, base, o = {}) {
+  const t = T[k], e = E[k], body = B[k];
+  const ref = o.ref ? [
+    ['r.' + o.ref, `existsById(${o.refField}): o ${o.refLabel} informado existe?`, '', 'Abstração'],
+    ['t.' + o.ref, `SELECT id FROM ${T[o.ref]} WHERE id = ?`, '', '', { rel: [o.ref, k] }],
+    ['s.' + k, `${o.refField} existe ✓ (se não existisse: ValidationException → 400)`, 'b']
+  ] : [];
+  const curlBody = (m, p, b) => `${m} ${p}\nContent-Type: application/json\n\n${b}`;
+  return [
+    { m: 'GET', p: base, d: `lista todos (${t})`,
+      req: `GET ${base}`, res: `200 OK\n\n[${withId(body)}, …]`, status: 200,
+      steps: [...head('GET', base, k, 'list', true),
+        ['s.' + k, 'findAll() herdado de CrudService: só repassa para o repository', '', 'Herança'],
+        ['r.' + k, `findAll() herdado de CrudRepository monta: SELECT * FROM ${t} ORDER BY id`, '', 'Herança'],
+        ['t.' + k, 'H2 executa a consulta e devolve as linhas'],
+        ['r.' + k, `mapRow() (implementado em ${R[k]}) transforma cada linha num objeto ${e}` + (o.mapNote || ''), 'b', 'Template Method'],
+        ['s.' + k, `devolve List<${e}>`, 'b'],
+        ...toJson(k, '200 OK', '+ lista em JSON')] },
+    { m: 'POST', p: base, d: 'cria um registro',
+      req: curlBody('POST', base, body), res: `201 Created\nLocation: ${base}/1\n\n${withId(body)}`, status: 201,
+      steps: [...head('POST', base, k, 'create', true),
+        bodyStep(o.bodyNote),
+        ['s.' + k, 'create() de CrudService chama o gancho validateReferences()' + (o.ref ? `, sobrescrito em ${S[k]}` : ' (vazio: mestre e item não têm referências)'), '', o.ref ? 'Polimorfismo' : 'Herança'],
+        ...ref,
+        ['r.' + k, `save(): id é null, então monta um INSERT com tableName() e columns()` + (o.insertNote || ''), '', 'Template Method'],
+        ['t.' + k, `INSERT INTO ${t} (…) VALUES (?, …) e o H2 gera o id`, '', '', o.ref ? { rel: [o.ref, k] } : null],
+        ['r.' + k, 'entity.setId(id gerado)', 'b'],
+        ['s.' + k, 'devolve a entidade salva', 'b'],
+        ...toJson(k, '201 Created', '+ header Location')] },
+    { m: 'GET', p: base + '/{id}', d: 'busca um pelo id',
+      req: `GET ${base}/1`, res: `200 OK\n\n${withId(body)}`, status: 200,
+      steps: [...head('GET', base + '/1', k, 'read', true),
+        ['ctx', 'context.pathLong("id") converte "1" para Long (se não for número → 400)'],
+        ['s.' + k, 'findById(1)'],
+        ['r.' + k, `SELECT * FROM ${t} WHERE id = ?   (PreparedStatement: sem SQL injection)`],
+        ['t.' + k, 'devolve 1 linha'],
+        ['r.' + k, 'mapRow() → objeto ' + e + (o.mapNote || ''), 'b', 'Template Method'],
+        ['s.' + k, 'Optional presente ✓ (vazio → NotFoundException → 404)', 'b'],
+        ...toJson(k, '200 OK', '')] },
+    { m: 'PUT', p: base + '/{id}', d: 'atualiza (substitui)',
+      req: curlBody('PUT', base + '/1', body), res: `200 OK\n\n${withId(body)}`, status: 200,
+      steps: [...head('PUT', base + '/1', k, 'update', true),
+        bodyStep(o.bodyNote),
+        ['s.' + k, 'update(): primeiro findById(1) para garantir que existe'],
+        ['r.' + k, `SELECT * FROM ${t} WHERE id = ?`],
+        ['t.' + k, 'linha encontrada ✓'],
+        ['s.' + k, 'chama os ganchos validateReferences() e validateUpdate()' + (o.updateNote || ''), 'b', 'Polimorfismo'],
+        ...ref,
+        ...(o.updateExtra || []),
+        ['r.' + k, 'save(): agora o id está preenchido, então monta um UPDATE', '', 'Template Method'],
+        ['t.' + k, `UPDATE ${t} SET … WHERE id = ?`],
+        ['s.' + k, 'devolve a entidade atualizada', 'b'],
+        ...toJson(k, '200 OK', '')] },
+    { m: 'DELETE', p: base + '/{id}', d: o.delDesc || 'apaga',
+      req: `DELETE ${base}/1`, res: '204 No Content', status: 204,
+      steps: [...head('DELETE', base + '/1', k, 'remove', true),
+        ['s.' + k, 'delete(1)'],
+        ['r.' + k, `deleteById(): DELETE FROM ${t} WHERE id = ?`],
+        ['t.' + k, o.delNote || 'linha apagada', '', '', o.cascade ? { cascade: o.cascade } : null],
+        ['s.' + k, '1 linha afetada ✓ (0 linhas → NotFoundException → 404)', 'b'],
+        ['c.' + k, 'context.noContent()', 'b'],
+        ['client', '204 No Content (sem corpo)', 'b']] }
+  ];
+}
+
+/* ============ Endpoints ============ */
+const gmCrud = crud('gm', '/game-masters', {
+  delNote: 'apagado. Só funciona se o mestre não tiver campanhas (FK RESTRICT); senão o banco recusa', delDesc: 'apaga (só sem campanhas)'
+});
+const campCrud = crud('camp', '/campaigns', {
+  ref: 'gm', refField: 'gameMasterId', refLabel: 'mestre',
+  cascade: ['sess', 'char', 'part', 'inv'], delDesc: 'apaga em CASCATA',
+  delNote: 'DELETE FROM campaign. ON DELETE CASCADE apaga junto as sessões e personagens e, deles, as participações e inventários'
+});
+const sessCrud = crud('sess', '/sessions', {
+  ref: 'camp', refField: 'campaignId', refLabel: 'campanha',
+  cascade: ['part'], delNote: 'sessão apagada. CASCADE apaga as participações dela',
+  updateNote: '. Regra: se a sessão já tem participações, não pode mudar de campanha (409)',
+  updateExtra: [['r.part', 'findBySessionId(): já existe participação?'], ['t.part', 'SELECT … FROM session_participation WHERE session_id = ?', '', '', { rel: ['sess', 'part'] }], ['s.sess', 'campanha não mudou, ou não há participações ✓', 'b']]
+});
+const charCrud = crud('char', '/characters', {
+  ref: 'camp', refField: 'campaignId', refLabel: 'campanha',
+  bodyNote: 'Jackson lê o campo "type":"MAGE" e cria um MageDto (@JsonTypeInfo). DtoMapper.toModel() faz switch → new Mage(...), e os setters validam',
+  insertNote: '. Tabela única: grava type = MAGE + colunas do Mago; as colunas de Guerreiro e Ladino ficam NULL',
+  mapNote: '. Lê a coluna type e faz switch: WARRIOR→new Warrior, MAGE→new Mage, ROGUE→new Rogue',
+  cascade: ['part', 'inv'], delNote: 'personagem apagado. CASCADE apaga participações e inventário dele',
+  updateNote: '. Regra: quem já jogou sessões não pode mudar de campanha (409)',
+  updateExtra: [['r.part', 'findByCharacterId(): ele já jogou alguma sessão?'], ['t.part', 'SELECT … FROM session_participation WHERE character_id = ?', '', '', { rel: ['char', 'part'] }], ['s.char', 'campanha não mudou, ou não há participações ✓', 'b']]
+});
+const itemCrud = crud('item', '/items', { delNote: 'item apagado. Só funciona se ninguém tiver o item no inventário (RESTRICT)' });
+
+const EP = [
+  { group: 'Sistema', items: [
+    { m: 'GET', p: '/health', d: 'servidor está de pé?', req: 'GET /health', res: '200 OK\n\n{"status":"ok"}', status: 200,
+      steps: [['client', 'Cliente envia GET /health'],
+        ['router', 'Rota registrada direto no Main com uma lambda: context -> context.json(200, …)', '', 'Interface funcional'],
+        ['client', '200 OK {"status":"ok"}', 'b']] }
+  ] },
+  { group: 'Mestres (game-masters)', items: [...gmCrud,
+    { m: 'GET', p: '/game-masters/{id}/campaigns', d: 'relação 1..N: campanhas do mestre', req: 'GET /game-masters/1/campaigns', res: `200 OK\n\n[${withId(B.camp)}]`, status: 200,
+      steps: [...head('GET', '/game-masters/1/campaigns', 'gm', 'listCampaigns'),
+        ['s.camp', 'GameMasterController usa o CampaignService: findByGameMaster(1)', '', 'Composição'],
+        ['r.gm', 'existsById(1): o mestre existe?'], ['t.gm', 'SELECT id FROM game_master WHERE id = ?'],
+        ['s.camp', 'mestre existe ✓ (senão 404)', 'b'],
+        ['r.camp', 'findByGameMasterId(1)'],
+        ['t.camp', 'SELECT * FROM campaign WHERE game_master_id = ?  (chave estrangeira 1..N)', '', '', { rel: ['gm', 'camp'] }],
+        ['r.camp', 'mapRow() → List<Campaign>', 'b'], ['s.camp', 'devolve a lista', 'b'],
+        ...toJson('gm', '200 OK', '+ campanhas do mestre')] }
+  ] },
+  { group: 'Campanhas', items: [...campCrud,
+    { m: 'GET', p: '/campaigns/{id}/summary', d: 'relatório da campanha', req: 'GET /campaigns/1/summary',
+      res: '200 OK\n\n{"campaignId":1,"campaignName":"Crimson Throne","sessionCount":2,\n "totalPlayMinutes":330,"characterCount":3,"totalXpAwarded":350}', status: 200,
+      steps: [...head('GET', '/campaigns/1/summary', 'camp', 'summary'),
+        ['s.rep', 'CampaignReportService.summarize(1): usa 4 repositories', '', 'Composição'],
+        ['r.camp', 'findById(1)'], ['t.camp', 'SELECT * FROM campaign WHERE id = ?'], ['s.rep', 'campanha existe ✓', 'b'],
+        ['r.sess', 'findByCampaignId(1)'], ['t.sess', 'SELECT … FROM game_session WHERE campaign_id = ?', '', '', { rel: ['camp', 'sess'] }], ['s.rep', 'soma durationMinutes das sessões', 'b'],
+        ['r.part', 'findLeaderboardByCampaignId(1)'], ['t.part', 'JOIN com game_character, SUM(xp_earned)', '', '', { also: ['char'], rel: ['char', 'part'] }], ['s.rep', 'soma o XP total', 'b'],
+        ['r.char', 'findByCampaignId(1)'], ['t.char', 'SELECT … FROM game_character WHERE campaign_id = ?', '', '', { rel: ['camp', 'char'] }],
+        ['s.rep', 'monta o record CampaignSummary', 'b'],
+        ...recordJson('camp', 'CampaignSummary', '+ resumo')] },
+    { m: 'GET', p: '/campaigns/{id}/leaderboard', d: 'ranking de XP', req: 'GET /campaigns/1/leaderboard',
+      res: '200 OK\n\n[{"characterId":2,"characterName":"Elara","totalXp":200,"sessionsAttended":2},\n {"characterId":1,"characterName":"Thorin","totalXp":150,"sessionsAttended":1}]', status: 200,
+      steps: [...head('GET', '/campaigns/1/leaderboard', 'camp', 'leaderboard'),
+        ['s.rep', 'leaderboard(1)'],
+        ['r.camp', 'existsById(1)'], ['t.camp', 'SELECT id FROM campaign WHERE id = ?'], ['s.rep', 'campanha existe ✓', 'b'],
+        ['r.part', 'findLeaderboardByCampaignId(1)'],
+        ['t.char', 'SELECT … FROM game_character c LEFT JOIN session_participation sp … SUM(xp_earned) GROUP BY … ORDER BY total_xp DESC', '', '', { also: ['part'], rel: ['char', 'part'] }],
+        ['r.part', 'cada linha vira um record CharacterRanking', 'b'], ['s.rep', 'lista ordenada por XP', 'b'],
+        ...recordJson('camp', 'CharacterRanking', '+ ranking')] }
+  ] },
+  { group: 'Sessões', items: [
+    { m: 'GET', p: '/campaigns/{id}/sessions', d: 'relação 1..N: sessões da campanha', req: 'GET /campaigns/1/sessions', res: `200 OK\n\n[${withId(B.sess)}]`, status: 200,
+      steps: [...head('GET', '/campaigns/1/sessions', 'sess', 'listByCampaign'),
+        ['s.sess', 'lista as sessões da campanha (antes confere se ela existe)'],
+        ['r.camp', 'existsById(1)'], ['t.camp', 'SELECT id FROM campaign WHERE id = ?'], ['s.sess', 'campanha existe ✓ (senão 404)', 'b'],
+        ['r.sess', 'findByCampaignId(1)'], ['t.sess', 'SELECT * FROM game_session WHERE campaign_id = ?', '', '', { rel: ['camp', 'sess'] }],
+        ['r.sess', 'mapRow() → List<GameSession>', 'b'], ['s.sess', 'devolve a lista', 'b'],
+        ...toJson('sess', '200 OK', '')] },
+    { m: 'POST', p: '/campaigns/{id}/sessions', d: 'cria sessão dentro da campanha',
+      req: 'POST /campaigns/1/sessions\nContent-Type: application/json\n\n{"number":1,"date":"2025-03-08","storySummary":"O grupo se conhece na taverna","durationMinutes":180}',
+      res: `201 Created\nLocation: /sessions/1\n\n${withId(B.sess)}`, status: 201,
+      steps: [...head('POST', '/campaigns/1/sessions', 'sess', 'createInCampaign'),
+        ['c.sess', 'pega o campaignId da URL e coloca no DTO'],
+        bodyStep(),
+        ['s.sess', 'create() herdado → validateReferences() sobrescrito', '', 'Polimorfismo'],
+        ['r.camp', 'existsById(1)'], ['t.camp', 'SELECT id FROM campaign WHERE id = ?', '', '', { rel: ['camp', 'sess'] }], ['s.sess', 'campanha existe ✓', 'b'],
+        ['r.sess', 'save() → INSERT', '', 'Template Method'], ['t.sess', 'INSERT INTO game_session … (UNIQUE campaign_id + number)'],
+        ['r.sess', 'setId(id gerado)', 'b'], ['s.sess', 'devolve a sessão', 'b'],
+        ...toJson('sess', '201 Created', '')] },
+    ...sessCrud
+  ] },
+  { group: 'Personagens (polimorfismo)', items: [...charCrud,
+    { m: 'GET', p: '/characters/{id}/damage', d: '★ POLIMORFISMO: calculateDamage()', req: 'GET /characters/2/damage',
+      res: '200 OK\n\n{"characterId":2,"name":"Elara","type":"MAGE","damage":40,\n "specialAbility":"Arcane Blast (Evocation)",\n "description":"Elara, level 5 Mage (special ability: Arcane Blast (Evocation))"}', status: 200,
+      steps: [...head('GET', '/characters/2/damage', 'char', 'damage'),
+        ['s.char', 'findById(2)'],
+        ['r.char', 'SELECT * FROM game_character WHERE id = ?'],
+        ['t.char', 'linha com type = "MAGE" (herança em tabela única)'],
+        ['r.char', 'mapRow(): switch no type → new Mage(…). Volta como PlayerCharacter', 'b', 'Herança'],
+        ['s.char', 'devolve o PlayerCharacter (na verdade um Mage)', 'b'],
+        ['c.char', 'character.calculateDamage(): o Java executa a versão do Mage → level*4 + mana/2 = 5*4 + 40/2 = 40', 'b', 'Polimorfismo'],
+        ['mapper', 'toDamageDto() junta o dano, specialAbility() e describe() (Template Method na classe mãe)', 'b', 'Polimorfismo'],
+        ['client', '200 OK + dano calculado pela subclasse', 'b']] },
+    { m: 'GET', p: '/campaigns/{id}/characters', d: 'relação 1..N: personagens da campanha', req: 'GET /campaigns/1/characters', res: `200 OK\n\n[${withId(B.char)}, …]`, status: 200,
+      steps: [...head('GET', '/campaigns/1/characters', 'char', 'listByCampaign'),
+        ['s.char', 'findByCampaign(1)'],
+        ['r.camp', 'existsById(1)'], ['t.camp', 'SELECT id FROM campaign WHERE id = ?'], ['s.char', 'campanha existe ✓', 'b'],
+        ['r.char', 'findByCampaignId(1)'], ['t.char', 'SELECT * FROM game_character WHERE campaign_id = ?', '', '', { rel: ['camp', 'char'] }],
+        ['r.char', 'mapRow() cria Warrior, Mage ou Rogue conforme o type', 'b', 'Polimorfismo'],
+        ['s.char', 'List<PlayerCharacter> com subclasses misturadas', 'b'],
+        ['c.char', 'DtoMapper.toDto(): switch com pattern matching (sealed) → WarriorDto, MageDto, RogueDto', 'b', 'sealed'],
+        ['client', '200 OK, cada objeto com seu "type"', 'b']] }
+  ] },
+  { group: 'Itens', items: itemCrud },
+  { group: 'Participação (N..N personagem ↔ sessão)', items: [
+    { m: 'POST', p: '/sessions/{id}/participations', d: 'personagem joga a sessão e ganha XP',
+      req: 'POST /sessions/1/participations\nContent-Type: application/json\n\n{"characterId":2,"xpEarned":150}', res: '201 Created\n\n{"sessionId":1,"characterId":2,"xpEarned":150,"attended":true}', status: 201,
+      steps: [...head('POST', '/sessions/1/participations', 'part', 'add'),
+        ['mapper', 'toModel(sessionId da URL, characterId, dto): xpEarned padrão 0, attended padrão true', '', 'Encapsulamento'],
+        ['s.part', 'add(): aplica as regras de negócio'],
+        ['r.sess', 'findById(1)'], ['t.sess', 'SELECT * FROM game_session WHERE id = ?'], ['s.part', 'sessão existe ✓ (senão 404)', 'b'],
+        ['r.char', 'findById(2)'], ['t.char', 'SELECT * FROM game_character WHERE id = ?'], ['s.part', 'personagem existe ✓ (senão 400)', 'b'],
+        ['s.part', 'REGRA: personagem.campaignId == sessão.campaignId ✓'],
+        ['r.part', 'find(1, 2): já participa?'], ['t.part', 'SELECT … WHERE session_id = ? AND character_id = ?'], ['s.part', 'ainda não ✓ (senão 409)', 'b'],
+        ['r.part', 'insert()'], ['t.part', 'INSERT INTO session_participation: chave composta (session_id, character_id)', '', '', { rel: ['sess', 'part'], also: [] }],
+        ['s.part', 'devolve a participação', 'b'],
+        ...toJson('part', '201 Created', '')] },
+    { m: 'GET', p: '/sessions/{id}/participations', d: 'quem jogou a sessão', req: 'GET /sessions/1/participations', res: '200 OK\n\n[{"sessionId":1,"characterId":2,"xpEarned":150,"attended":true}]', status: 200,
+      steps: [...head('GET', '/sessions/1/participations', 'part', 'listBySession'),
+        ['s.part', 'findBySession(1)'], ['r.sess', 'existsById(1)'], ['t.sess', 'SELECT id FROM game_session WHERE id = ?'], ['s.part', 'sessão existe ✓', 'b'],
+        ['r.part', 'findBySessionId(1)'], ['t.part', 'SELECT * FROM session_participation WHERE session_id = ?', '', '', { rel: ['sess', 'part'] }],
+        ['s.part', 'lista', 'b'], ...toJson('part', '200 OK', '')] },
+    { m: 'GET', p: '/characters/{id}/participations', d: 'sessões que o personagem jogou', req: 'GET /characters/2/participations', res: '200 OK\n\n[{"sessionId":1,"characterId":2,"xpEarned":150,"attended":true}, …]', status: 200,
+      steps: [...head('GET', '/characters/2/participations', 'part', 'listByCharacter'),
+        ['s.part', 'findByCharacter(2)'], ['r.char', 'existsById(2)'], ['t.char', 'SELECT id FROM game_character WHERE id = ?'], ['s.part', 'personagem existe ✓', 'b'],
+        ['r.part', 'findByCharacterId(2)'], ['t.part', 'SELECT * FROM session_participation WHERE character_id = ?', '', '', { rel: ['char', 'part'] }],
+        ['s.part', 'lista', 'b'], ...toJson('part', '200 OK', '')] },
+    { m: 'PUT', p: '/sessions/{id}/participations/{characterId}', d: 'altera XP / presença', req: 'PUT /sessions/1/participations/2\nContent-Type: application/json\n\n{"xpEarned":200,"attended":true}', res: '200 OK\n\n{"sessionId":1,"characterId":2,"xpEarned":200,"attended":true}', status: 200,
+      steps: [...head('PUT', '/sessions/1/participations/2', 'part', 'update'), bodyStep('toModel(1, 2, dto): setXpEarned() valida xp ≥ 0'),
+        ['s.part', 'update()'], ['r.part', 'update(): UPDATE … WHERE session_id = ? AND character_id = ?'], ['t.part', '1 linha alterada ✓ (0 → NotFoundException → 404)'],
+        ['s.part', 'devolve', 'b'], ...toJson('part', '200 OK', '')] },
+    { m: 'DELETE', p: '/sessions/{id}/participations/{characterId}', d: 'remove a participação', req: 'DELETE /sessions/1/participations/2', res: '204 No Content', status: 204,
+      steps: [...head('DELETE', '/sessions/1/participations/2', 'part', 'remove'),
+        ['s.part', 'remove(1, 2)'], ['r.part', 'delete(): DELETE … WHERE session_id = ? AND character_id = ?'], ['t.part', 'linha apagada ✓'],
+        ['s.part', 'ok', 'b'], ['c.part', 'context.noContent()', 'b'], ['client', '204 No Content', 'b']] }
+  ] },
+  { group: 'Inventário (N..N personagem ↔ item)', items: [
+    { m: 'POST', p: '/characters/{id}/inventory', d: 'dá um item ao personagem', req: 'POST /characters/2/inventory\nContent-Type: application/json\n\n{"itemId":1,"quantity":2,"equipped":true}', res: '201 Created\n\n{"characterId":2,"itemId":1,"quantity":2,"equipped":true}', status: 201,
+      steps: [...head('POST', '/characters/2/inventory', 'inv', 'add'),
+        ['mapper', 'toModel(characterId da URL, itemId, dto): quantity padrão 1, equipped padrão false', '', 'Encapsulamento'],
+        ['s.inv', 'add()'],
+        ['r.char', 'existsById(2)'], ['t.char', 'SELECT id FROM game_character WHERE id = ?'], ['s.inv', 'personagem existe ✓ (senão 404)', 'b'],
+        ['r.item', 'existsById(1)'], ['t.item', 'SELECT id FROM item WHERE id = ?'], ['s.inv', 'item existe ✓ (senão 400)', 'b'],
+        ['r.inv', 'find(2, 1): ele já tem esse item?'], ['t.inv', 'SELECT … WHERE character_id = ? AND item_id = ?'], ['s.inv', 'ainda não ✓ (senão 409: use PUT)', 'b'],
+        ['r.inv', 'insert()'], ['t.inv', 'INSERT INTO inventory_entry: chave composta (character_id, item_id)', '', '', { rel: ['char', 'inv'] }],
+        ['s.inv', 'devolve', 'b'], ...toJson('inv', '201 Created', '')] },
+    { m: 'GET', p: '/characters/{id}/inventory', d: 'itens do personagem', req: 'GET /characters/2/inventory', res: '200 OK\n\n[{"characterId":2,"itemId":1,"quantity":2,"equipped":true}]', status: 200,
+      steps: [...head('GET', '/characters/2/inventory', 'inv', 'list'),
+        ['s.inv', 'findByCharacter(2)'], ['r.char', 'existsById(2)'], ['t.char', 'SELECT id FROM game_character WHERE id = ?'], ['s.inv', 'personagem existe ✓', 'b'],
+        ['r.inv', 'findByCharacterId(2)'], ['t.inv', 'SELECT * FROM inventory_entry WHERE character_id = ?', '', '', { rel: ['char', 'inv'] }],
+        ['s.inv', 'lista', 'b'], ...toJson('inv', '200 OK', '')] },
+    { m: 'PUT', p: '/characters/{id}/inventory/{itemId}', d: 'muda quantidade / equipado', req: 'PUT /characters/2/inventory/1\nContent-Type: application/json\n\n{"quantity":3,"equipped":false}', res: '200 OK\n\n{"characterId":2,"itemId":1,"quantity":3,"equipped":false}', status: 200,
+      steps: [...head('PUT', '/characters/2/inventory/1', 'inv', 'update'), bodyStep('toModel(2, 1, dto): o setter valida quantity > 0'),
+        ['s.inv', 'update()'], ['r.inv', 'update(): UPDATE … WHERE character_id = ? AND item_id = ?'], ['t.inv', '1 linha alterada ✓ (0 → 404)'],
+        ['s.inv', 'devolve', 'b'], ...toJson('inv', '200 OK', '')] },
+    { m: 'DELETE', p: '/characters/{id}/inventory/{itemId}', d: 'tira o item', req: 'DELETE /characters/2/inventory/1', res: '204 No Content', status: 204,
+      steps: [...head('DELETE', '/characters/2/inventory/1', 'inv', 'remove'),
+        ['s.inv', 'remove(2, 1)'], ['r.inv', 'delete()'], ['t.inv', 'DELETE … WHERE character_id = ? AND item_id = ?'],
+        ['s.inv', 'ok', 'b'], ['c.inv', 'context.noContent()', 'b'], ['client', '204 No Content', 'b']] }
+  ] },
+  { group: 'Cenários de erro', items: [
+    { err: 1, m: 'POST', p: '/characters', d: '400: level 0 (encapsulamento barra)', status: 400,
+      req: 'POST /characters\nContent-Type: application/json\n\n{"type":"WARRIOR","name":"X","level":0,"hitPoints":1,"playerName":"Y","campaignId":1,"strength":1}',
+      res: '400 Bad Request\n\n{"status":400,"error":"Bad Request","message":"level must be at least 1"}',
+      steps: [...head('POST', '/characters', 'char', 'create', true),
+        ['mapper', 'new Warrior(level = 0) → setLevel() → Validate.atLeast(0, 1) lança ValidationException. O objeto nem chega a existir', 'e', 'Encapsulamento'],
+        ...fail('400', 'ValidationException')] },
+    { err: 1, m: 'POST', p: '/game-masters', d: '409: e-mail duplicado (UNIQUE)', status: 409,
+      req: 'POST /game-masters\nContent-Type: application/json\n\n' + B.gm, res: '409 Conflict\n\n{"status":409,"error":"Conflict","message":"The operation violates a data integrity rule (duplicate value or related records exist)"}',
+      steps: [...head('POST', '/game-masters', 'gm', 'create', true), bodyStep(),
+        ['s.gm', 'create()'], ['r.gm', 'save() → INSERT'], ['t.gm', 'H2 recusa: UNIQUE(email) violado, SQLState 23505', 'e'],
+        ['r.gm', 'JdbcSupport.translate(): 23505 → ConflictException', 'e', 'Herança'],
+        ...fail('409', 'ConflictException')] },
+    { err: 1, m: 'DELETE', p: '/game-masters/{id}', d: '409: mestre ainda tem campanhas (RESTRICT)', status: 409,
+      req: 'DELETE /game-masters/1', res: '409 Conflict\n\n{"status":409,"error":"Conflict","message":"The operation violates a data integrity rule (duplicate value or related records exist)"}',
+      steps: [...head('DELETE', '/game-masters/1', 'gm', 'remove', true),
+        ['s.gm', 'delete(1)'], ['r.gm', 'DELETE FROM game_master WHERE id = ?'],
+        ['t.gm', 'H2 recusa: campaign.game_master_id aponta para ele (FK ON DELETE RESTRICT, SQLState 23503)', 'e', '', { rel: ['gm', 'camp'], also: ['camp'] }],
+        ['r.gm', 'translate(): 23503 → ConflictException', 'e'],
+        ...fail('409', 'ConflictException')] },
+    { err: 1, m: 'POST', p: '/sessions/{id}/participations', d: '400: personagem de outra campanha', status: 400,
+      req: 'POST /sessions/1/participations\nContent-Type: application/json\n\n{"characterId":9,"xpEarned":100}',
+      res: '400 Bad Request\n\n{"status":400,"error":"Bad Request",\n "message":"Character 9 belongs to campaign 2 but session 1 belongs to campaign 1"}',
+      steps: [...head('POST', '/sessions/1/participations', 'part', 'add'), bodyStep('toModel(1, 9, dto)'),
+        ['s.part', 'add()'],
+        ['r.sess', 'findById(1)'], ['t.sess', 'sessão 1 → campaign_id = 1'], ['s.part', 'ok', 'b'],
+        ['r.char', 'findById(9)'], ['t.char', 'personagem 9 → campaign_id = 2'], ['s.part', 'ok', 'b'],
+        ['s.part', 'REGRA de negócio: 2 ≠ 1 → ValidationException', 'e'],
+        ...fail('400', 'ValidationException')] },
+    { err: 1, m: 'PUT', p: '/characters/{id}', d: '409: já jogou e quer trocar de campanha', status: 409,
+      req: 'PUT /characters/2\nContent-Type: application/json\n\n{"type":"MAGE", … ,"campaignId":2, …}',
+      res: '409 Conflict\n\n{"status":409,"error":"Conflict",\n "message":"Character 2 already played sessions of campaign 1 and cannot change campaign"}',
+      steps: [...head('PUT', '/characters/2', 'char', 'update', true), bodyStep(),
+        ['s.char', 'update(): findById(2)'], ['r.char', 'SELECT … WHERE id = ?'], ['t.char', 'campaign_id atual = 1'], ['s.char', 'existe ✓', 'b'],
+        ['r.camp', 'validateReferences(): existsById(2)'], ['t.camp', 'campanha 2 existe'], ['s.char', 'ok', 'b'],
+        ['r.part', 'validateUpdate(): findByCharacterId(2)'], ['t.part', 'encontrou participações', '', '', { rel: ['char', 'part'] }],
+        ['s.char', 'mudou de campanha E já jogou → ConflictException', 'e', 'Polimorfismo'],
+        ...fail('409', 'ConflictException')] },
+    { err: 1, m: 'DELETE', p: '/items/{id}', d: '409: item está em algum inventário', status: 409,
+      req: 'DELETE /items/1', res: '409 Conflict\n\n{"status":409,"error":"Conflict","message":"The operation violates a data integrity rule …"}',
+      steps: [...head('DELETE', '/items/1', 'item', 'remove', true),
+        ['s.item', 'delete(1)'], ['r.item', 'DELETE FROM item WHERE id = ?'],
+        ['t.item', 'H2 recusa: inventory_entry.item_id aponta para ele (RESTRICT)', 'e', '', { rel: ['item', 'inv'], also: ['inv'] }],
+        ['r.item', 'translate() → ConflictException', 'e'], ...fail('409', 'ConflictException')] },
+    { err: 1, m: 'GET', p: '/campaigns/99', d: '404: não existe', status: 404,
+      req: 'GET /campaigns/99', res: '404 Not Found\n\n{"status":404,"error":"Not Found","message":"Campaign 99 not found"}',
+      steps: [...head('GET', '/campaigns/99', 'camp', 'read', true),
+        ['s.camp', 'findById(99)'], ['r.camp', 'SELECT * FROM campaign WHERE id = ?'], ['t.camp', 'nenhuma linha'],
+        ['r.camp', 'Optional.empty()', 'b'], ['s.camp', 'orElseThrow → NotFoundException', 'e'], ...fail('404', 'NotFoundException')] },
+    { err: 1, m: 'GET', p: '/dragons', d: '404: rota não existe', status: 404,
+      req: 'GET /dragons', res: '404 Not Found\n\n{"status":404,"error":"Not Found","message":"No route for GET /dragons"}',
+      steps: [['client', 'Cliente envia GET /dragons'], ['router', 'nenhuma rota casa com esse caminho → NotFoundException', 'e'], ...fail('404', 'NotFoundException')] },
+    { err: 1, m: 'PATCH', p: '/campaigns/1', d: '405: verbo não permitido', status: 405,
+      req: 'PATCH /campaigns/1', res: '405 Method Not Allowed\n\n{"status":405,"error":"Method Not Allowed","message":"Method PATCH is not allowed for /campaigns/1"}',
+      steps: [['client', 'Cliente envia PATCH /campaigns/1'], ['router', 'o caminho existe (GET/PUT/DELETE), mas não para PATCH → MethodNotAllowedException', 'e'], ...fail('405', 'MethodNotAllowedException')] }
+  ] }
+];
+
+/* ============ Lista lateral ============ */
+const ALL = [];
+const list = document.getElementById('list');
+EP.forEach(g => {
+  const h = document.createElement('div'); h.className = 'group'; h.textContent = g.group; list.appendChild(h);
+  g.items.forEach(ep => {
+    const i = ALL.length; ALL.push(ep);
+    const b = document.createElement('button'); b.className = 'ep' + (ep.err ? ' err' : ''); b.dataset.i = i;
+    const m = document.createElement('span'); m.className = 'm ' + ep.m; m.textContent = ep.m;
+    const p = document.createElement('span'); p.className = 'path'; p.textContent = ep.p;
+    const n = document.createElement('span'); n.className = 'note'; n.textContent = ep.d; p.appendChild(n);
+    b.append(m, p); b.onclick = () => { tourBox.checked = false; start(i); };
+    list.appendChild(b);
+  });
+});
+
+/* ============ Motor da animação ============ */
+const flow = document.getElementById('flow'), trails = document.getElementById('trails');
+const packet = document.getElementById('packet'), packetLabel = document.getElementById('packetLabel');
+const stepsOl = document.getElementById('steps'), reqBox = document.getElementById('reqBox'), resBox = document.getElementById('resBox');
+const btnPlay = document.getElementById('btnPlay'), tourBox = document.getElementById('tour'), speedIn = document.getElementById('speed');
+const statusEl = document.getElementById('tStatus');
+const COLORS = { '': getCss('--req'), b: getCss('--resp'), e: getCss('--err') };
+function getCss(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+let run = 0, playing = true, cur = 0, stepGate = null, edges = [];
+const speed = () => parseFloat(speedIn.value);
+const sleep = ms => new Promise(r => setTimeout(r, ms / speed()));
+
+function center(id) {
+  const el = nodeEl(id); if (!el) return { x: 0, y: 0 };
+  const a = el.getBoundingClientRect(), s = flow.getBoundingClientRect();
+  return { x: a.left - s.left + a.width / 2, y: a.top - s.top + a.height / 2 };
+}
+function curve(p, q) {
+  const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+  const bend = Math.abs(q.x - p.x) < 20 ? 60 : -Math.min(40, Math.abs(q.x - p.x) * .15);
+  return { c: { x: mx + (Math.abs(q.x - p.x) < 20 ? bend : 0), y: my + (Math.abs(q.x - p.x) < 20 ? 0 : bend) } };
+}
+function pathD(a, b) { const p = center(a), q = center(b), { c } = curve(p, q); return `M${p.x},${p.y} Q${c.x},${c.y} ${q.x},${q.y}`; }
+function redrawTrails() { [...trails.children].forEach((el, i) => el.setAttribute('d', pathD(edges[i].a, edges[i].b))); }
+window.addEventListener('resize', () => { redrawTrails(); });
+
+function labelFor(from, to, flag) {
+  if (flag === 'e') return 'exceção';
+  const cf = colOf(from), ct = colOf(to);
+  if (to === 'client') return 'JSON';
+  if (to === 'router' || to === 'ctx') return 'HTTP';
+  if (to === 'mapper') return 'DTO';
+  if (ct === 5) return 'SQL';
+  if (cf === 5) return 'ResultSet';
+  if (ct === 2 || ct === 3) return cf > ct ? 'entidade' : (to.startsWith('c.') ? 'RequestContext' : 'entidade');
+  if (ct === 4) return 'chamada';
+  return '';
+}
+
+function travel(a, b, flag, token) {
+  return new Promise(resolve => {
+    const p = center(a), q = center(b);
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 3) return resolve();
+    const { c } = curve(p, q);
+    const color = COLORS[flag || ''];
+    packet.style.display = ''; packet.style.color = color;
+    packet.querySelectorAll('circle').forEach(ci => ci.setAttribute('fill', color));
+    packetLabel.textContent = labelFor(a, b, flag);
+    const dur = (420 + Math.hypot(q.x - p.x, q.y - p.y) * 0.9) / speed();
+    const t0 = performance.now();
+    (function frame(now) {
+      if (token !== run) return resolve();
+      let t = Math.min(1, (now - t0) / dur); const e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const x = (1 - e) ** 2 * p.x + 2 * (1 - e) * e * c.x + e * e * q.x;
+      const y = (1 - e) ** 2 * p.y + 2 * (1 - e) * e * c.y + e * e * q.y;
+      packet.setAttribute('transform', `translate(${x},${y})`);
+      if (t < 1) requestAnimationFrame(frame); else resolve();
+    })(t0);
+  });
+}
+
+function reset() {
+  trails.innerHTML = ''; edges = []; packet.style.display = 'none';
+  lanes.querySelectorAll('.node').forEach(n => { n.className = n.className.replace(/\b(on|on-b|on-e|visited|used|casc)\b/g, '').trim(); n.querySelector('.tag')?.remove(); });
+  document.querySelectorAll('#er .tbl, #er .rel').forEach(g => g.classList.remove('hit', 'casc', 'hot', 'lit'));
+  statusEl.className = 'status';
+}
+
+function setPlaying(v) { playing = v; btnPlay.textContent = v ? '⏸ Pausar' : '▶ Continuar'; if (v && stepGate) { const g = stepGate; stepGate = null; g(); } }
+async function gate(token) {
+  if (playing || token !== run) return;
+  await new Promise(r => { stepGate = r; });
+}
+
+async function cascade(keys, token) {
+  for (const k of keys) {
+    if (token !== run) return;
+    const parentRel = RELS.find(r => r.b === k && (document.getElementById('er-' + r.a).classList.contains('casc') || document.getElementById('er-' + r.a).classList.contains('hit')));
+    if (parentRel) document.getElementById('rel-' + parentRel.id).classList.add('hot');
+    await sleep(380);
+    document.getElementById('er-' + k).classList.add('casc');
+    const n = nodeEl('t.' + k); n.classList.add('casc', 'used');
+  }
+}
+
+async function start(i) {
+  const token = ++run; cur = i;
+  setPlaying(true);
+  const ep = ALL[i];
+  document.querySelectorAll('.ep').forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+  document.querySelector(`.ep[data-i="${i}"]`).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const tm = document.getElementById('tMethod'); tm.textContent = ep.m; tm.className = 'm big ' + ep.m;
+  document.getElementById('tPath').textContent = ep.p;
+  document.getElementById('tDesc').textContent = '· ' + ep.d;
+  reset();
+  reqBox.textContent = ep.req;
+  resBox.textContent = 'aguardando a resposta…'; resBox.classList.add('wait');
+
+  // marca os nós usados (os outros ficam apagados)
+  lanes.classList.add('running');
+  ep.steps.forEach(s => nodeEl(s[0])?.classList.add('used'));
+
+  stepsOl.innerHTML = '';
+  const lis = ep.steps.map(s => {
+    const li = document.createElement('li'); li.textContent = s[1];
+    if (s[3]) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = s[3]; li.appendChild(c); }
+    stepsOl.appendChild(li); return li;
+  });
+
+  let prev = null;
+  for (let si = 0; si < ep.steps.length; si++) {
+    await gate(token); if (token !== run) return;
+    const [id, , flag = '', tag, extra] = ep.steps[si];
+    if (prev && prev !== id) {
+      await travel(prev, id, flag, token); if (token !== run) return;
+      edges.push({ a: prev, b: id });
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'trail ' + (flag === 'b' ? 'resp' : flag === 'e' ? 'err' : 'req'));
+      path.setAttribute('d', pathD(prev, id)); trails.appendChild(path);
+    } else if (!prev) {
+      const c0 = center(id); packet.style.display = ''; packet.setAttribute('transform', `translate(${c0.x},${c0.y})`);
+      packet.style.color = COLORS[''];
+      packet.querySelectorAll('circle').forEach(ci => ci.setAttribute('fill', COLORS['']));
+      packetLabel.textContent = 'request';
+    }
+    // destaca o nó atual
+    lanes.querySelectorAll('.node.on, .node.on-b, .node.on-e').forEach(n => { n.classList.remove('on', 'on-b', 'on-e'); n.classList.add('visited'); });
+    lanes.querySelectorAll('.node .tag').forEach(t => t.remove());
+    const el = nodeEl(id);
+    el.classList.add(flag === 'b' ? 'on-b' : flag === 'e' ? 'on-e' : 'on');
+    if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; el.appendChild(t); }
+    if (id.startsWith('t.')) erHit(id.slice(2));
+    if (extra?.also) extra.also.forEach(k => { erHit(k); nodeEl('t.' + k).classList.add('visited'); });
+    if (extra?.rel) relLit(extra.rel[0], extra.rel[1]);
+
+    lis.forEach((li, j) => { li.className = j < si ? 'done' : j === si ? 'cur ' + flag : ''; });
+    lis[si].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    if (extra?.cascade) await cascade(extra.cascade, token);
+    await sleep(tag ? 1100 : 650);
+    prev = id;
+  }
+  if (token !== run) return;
+  packet.style.display = 'none';
+  resBox.textContent = ep.res; resBox.classList.remove('wait');
+  statusEl.textContent = ep.res.split('\n')[0];
+  statusEl.className = 'status show ' + (ep.status >= 400 ? 'bad' : 'ok');
+  lis.forEach(li => li.classList.add('done'));
+
+  if (tourBox.checked) { await sleep(2200); if (token === run && tourBox.checked) start((i + 1) % ALL.length); }
+}
+
+/* ============ Controles ============ */
+btnPlay.onclick = () => setPlaying(!playing);
+document.getElementById('btnStep').onclick = stepOnce;
+document.getElementById('btnRestart').onclick = () => start(cur);
+tourBox.onchange = () => { if (tourBox.checked) { setPlaying(true); start(cur); } };
+function stepOnce() {
+  if (playing) { setPlaying(false); return; }
+  if (stepGate) { const g = stepGate; stepGate = null; g(); } // anda um passo e para no próximo
+}
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); stepOnce(); }
+  else if (e.key === 'r' || e.key === 'R') start(cur);
+  else if (e.code === 'ArrowDown') { e.preventDefault(); tourBox.checked = false; start((cur + 1) % ALL.length); }
+  else if (e.code === 'ArrowUp') { e.preventDefault(); tourBox.checked = false; start((cur - 1 + ALL.length) % ALL.length); }
+});
+
+// começa pelo POST /characters (mostra herança + polimorfismo no JSON)
+start(ALL.findIndex(e => e.m === 'POST' && e.p === '/characters' && !e.err));
+</script>
+</body>
+</html>

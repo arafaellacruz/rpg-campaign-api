@@ -248,7 +248,7 @@ Damage formulas (`GET /characters/{id}/damage`):
 
 ## Architecture
 
-The application is split in layers. Each layer only talks to the one below it, and always through an **interface**.
+The application is split in layers. Each layer only talks to the one below it.
 
 ```
 HTTP request
@@ -273,17 +273,18 @@ DatabaseManager (br.edu.rpg.db)       connections and schema creation
 
 `Main` wires everything by hand ("manual dependency injection"): it creates the database, the repositories, the
 services that receive the repositories, and the controllers that receive the services.
+Game masters and items have no extra rules, so they use `CrudService` directly, without a subclass.
 
 ## Where each OO pillar appears
 
 | Pillar | Where | How |
 |---|---|---|
-| **Abstraction** | `Repository<T, ID>`, `CrudService<T, ID>`, `Controller`, and the interfaces of each service/repository | Upper layers depend on contracts, not on implementations. `PlayerCharacter` is an abstract concept that cannot be instantiated |
+| **Abstraction** | `PlayerCharacter`, `BaseEntity`, `CrudRepository`, `JdbcSupport` (abstract classes); `Controller` (interface) | `PlayerCharacter` is an abstract concept that cannot be instantiated. `CrudRepository` hides the SQL of the CRUD operations: each repository only says its table, columns and how to read a row |
 | **Encapsulation** | All entities in `model` | Private fields, access through getters and setters that validate (`Validate` helper). It is impossible to build a `Warrior` with negative strength |
-| **Inheritance** | `BaseEntity` -> `GameMaster`, `Campaign`, `GameSession`, `Item`, `PlayerCharacter`; `PlayerCharacter` -> `Warrior`, `Mage`, `Rogue`; `AbstractCrudService`, `AbstractJdbcRepository`, `JdbcSupport`, `CrudController` | Shared behaviour is written once in the parent (id handling, CRUD flow, JDBC plumbing, REST routes) |
-| **Polymorphism** | `PlayerCharacter.calculateDamage()`, `specialAbility()`; `Controller.registerRoutes()`; the `H2` repositories behind the `Repository` interface | `GET /characters/{id}/damage` never asks which subclass it has: each one answers with its own formula. `Main` registers all controllers through the `Controller` type |
+| **Inheritance** | `BaseEntity` -> `GameMaster`, `Campaign`, `GameSession`, `Item`, `PlayerCharacter`; `PlayerCharacter` -> `Warrior`, `Mage`, `Rogue`; `CrudService`, `CrudRepository`, `JdbcSupport`, `CrudController` | Shared behaviour is written once in the parent (id handling, CRUD flow, JDBC plumbing, REST routes) |
+| **Polymorphism** | `PlayerCharacter.calculateDamage()`, `specialAbility()`; `Controller.registerRoutes()`; the `validateReferences()` hooks of each `CrudService` subclass | `GET /characters/{id}/damage` never asks which subclass it has: each one answers with its own formula. `Main` registers all controllers through the `Controller` type |
 
-Other design ideas used: **Template Method** (`AbstractJdbcRepository`, `AbstractCrudService`, `PlayerCharacter.describe()`),
+Other design ideas used: **Template Method** (`CrudRepository`, `CrudService`, `PlayerCharacter.describe()`),
 **DTO + Mapper** (entities never travel as JSON), **single-table inheritance** (database),
 **sealed classes with pattern matching** (the compiler checks that every `switch` handles all character types),
 and **functional interfaces** (`RowMapper`, `StatementBinder`, `RouteHandler`).
@@ -329,8 +330,8 @@ rpg-campaign-api
     └── java/br/edu/rpg
         ├── Main.java             wiring + HTTP server start
         ├── model/                entities, enum, validation helper
-        ├── repository/           interfaces + JDBC implementations (H2)
-        ├── service/              interfaces + business rules
+        ├── repository/           SQL / JDBC access (H2)
+        ├── service/              business rules
         ├── controller/           REST endpoints
         ├── http/                 Router, RequestContext, JSON, error handling
         ├── dto/                  JSON shapes of requests and responses
